@@ -61,4 +61,33 @@ adb shell dumpsys gfxinfo $PKG > "$OUT/gfxinfo.txt" || true
 adb logcat -d > "$OUT/logcat.txt"
 grep -E "FATAL EXCEPTION|E/flutter|ANR in" "$OUT/logcat.txt" | head -40 > "$OUT/errors.txt" || true
 echo "errors: $(wc -l < "$OUT/errors.txt")"
+
+adb shell input keyevent KEYCODE_HOME; sleep 3
+adb shell am kill $PKG; sleep 3
+[ -n "$(adb shell pidof $PKG | tr -d '\r')" ] && echo "cold service: the app is still running"
+adb logcat -c
+adb shell cmd media_session dispatch play >/dev/null 2>&1 || true
+sleep 6
+[ -z "$(adb shell pidof $PKG | tr -d '\r')" ] && adb shell input keyevent KEYCODE_MEDIA_PLAY
+sleep 20
+adb logcat -d > "$OUT/cold_logcat.txt"
+grep -E "Start proc [0-9]+:$PKG|AudioService|flutterEngine warmed up|[Ii]mpeller|FATAL EXCEPTION|ANR in" "$OUT/cold_logcat.txt" | head -40 > "$OUT/cold_service.txt" || true
+STARTED=no; grep -qE "Start proc [0-9]+:$PKG" "$OUT/cold_logcat.txt" && STARTED=yes
+ENGINE=none; grep -qE "flutterEngine warmed up|[Ii]mpeller rendering backend" "$OUT/cold_logcat.txt" && ENGINE=started
+echo "cold service: process started $STARTED, flutter engine $ENGINE"
+
+adb logcat -c
+adb shell am start -W -n $PKG/.MainActivity
+sleep 12
+shot 13_reopened
+tap $(( WD / 2 )) $(( HD / 2 )) 3
+tap $(( WD * 3 / 8 )) $(( HD - 50 )) 3
+tap $(( WD / 2 )) $(( HD - 45 )) 14
+shot 14_playing_again
+adb shell dumpsys media_session > "$OUT/media_session_reopened.txt" 2>&1 || true
+tap $(( WD - 40 )) $(( HD - 50 )) 3
+adb logcat -d > "$OUT/reopen_logcat.txt"
+grep -E "FATAL EXCEPTION|E/flutter|ANR in" "$OUT/cold_logcat.txt" "$OUT/reopen_logcat.txt" | head -40 > "$OUT/errors_cold.txt" || true
+echo "reopened: $(grep -cE "package=$PKG" "$OUT/media_session_reopened.txt") session(s), $(grep -oE "state=PLAYING|state=3[^0-9]" "$OUT/media_session_reopened.txt" | head -1)"
+echo "errors after cold start: $(wc -l < "$OUT/errors_cold.txt")"
 exit 0
