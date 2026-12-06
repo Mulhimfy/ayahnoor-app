@@ -63,7 +63,10 @@ grep -E "FATAL EXCEPTION|E/flutter|ANR in" "$OUT/logcat.txt" | head -40 > "$OUT/
 echo "errors: $(wc -l < "$OUT/errors.txt")"
 
 adb shell input keyevent KEYCODE_HOME; sleep 3
-adb shell am kill $PKG; sleep 3
+adb root >/dev/null 2>&1; sleep 3; adb wait-for-device
+P=$(adb shell pidof $PKG | tr -d '\r')
+[ -n "$P" ] && adb shell kill -9 $P
+sleep 3
 [ -n "$(adb shell pidof $PKG | tr -d '\r')" ] && echo "cold service: the app is still running"
 adb logcat -c
 adb shell cmd media_session dispatch play >/dev/null 2>&1 || true
