@@ -18,7 +18,7 @@ concurrency: ios
 
 jobs:
   ios:
-    runs-on: macos-15
+    runs-on: xcode-27
     timeout-minutes: 75
     env:
       TEAM_ID: 2FH7TS9BNA
@@ -37,10 +37,13 @@ jobs:
           ssh-key: ${{ secrets.AYAHNOOR_DEPLOY_KEY }}
           persist-credentials: false
           path: app
-      - name: Use the newest Xcode
+      - name: Xcode 27.2 (App Store uploads need the iOS 27 SDK from April 2027)
         run: |
-          sudo xcode-select -s "$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)"
+          sudo xcode-select -s /Applications/Xcode_27.2.app
           xcodebuild -version
+          SDK=$(xcrun --sdk iphoneos --show-sdk-version)
+          echo "iOS SDK $SDK ($(xcrun --sdk iphoneos --show-sdk-build-version))"
+          [ "${SDK%%.*}" -ge 27 ] || { echo "::error::iOS SDK $SDK: App Store Connect wants 27 or later"; exit 1; }
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: 3.47.8
